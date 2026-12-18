@@ -1,0 +1,19 @@
+# @package _global_
+defaults:
+  - override /data: coco8
+  - override /model: coco8_ssd
+tags: ["detection", "coco8", "smoke"]
+seed: 401
+test: false
+trainer:
+  max_epochs: 2
+callbacks:
+  model_checkpoint:
+    monitor: val/map
+  early_stopping:
+    monitor: val/map
+extras:
+  reporting:
+    image_logging:
+      enabled: false
+    log_dataset_provenance: false

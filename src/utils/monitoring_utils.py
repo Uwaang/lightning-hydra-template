@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import math
 import shutil
 import subprocess  # nosec B404 - fixed nvidia-smi argv, never shell=True
 from time import perf_counter
 
 import torch
 from lightning import Callback, LightningModule, Trainer
+from lightning.pytorch.trainer.states import TrainerFn
 
 from src.utils.pylogger import RankedLogger
 
@@ -96,15 +98,18 @@ class ResearchMonitorCallback(Callback):
         *,
         log_epoch_time: bool = True,
         log_system_metrics: bool = True,
+        log_validation_by_epoch: bool = False,
     ) -> None:
         super().__init__()
         self.log_epoch_time = log_epoch_time
         self.log_system_metrics = log_system_metrics
+        self.log_validation_by_epoch = log_validation_by_epoch
+        self._latest_validation: dict[str, float] = {}
         self._train_epoch_started_at: float | None = None
         self._validation_epoch_started_at: float | None = None
 
     @staticmethod
-    def _log(trainer: Trainer, metrics: dict[str, float]) -> None:
+    def _log(trainer: Trainer, metrics: dict[str, float], *, step: int | None = None) -> None:
         if (
             not metrics
             or trainer.fast_dev_run
@@ -113,7 +118,9 @@ class ResearchMonitorCallback(Callback):
         ):
             return
         for logger_instance in trainer.loggers:
-            logger_instance.log_metrics(metrics, step=trainer.global_step)
+            logger_instance.log_metrics(
+                metrics, step=trainer.global_step if step is None else step
+            )
 
     def on_fit_start(self, trainer: Trainer, pl_module: LightningModule) -> None:
         del pl_module
@@ -123,6 +130,7 @@ class ResearchMonitorCallback(Callback):
 
     def on_train_epoch_start(self, trainer: Trainer, pl_module: LightningModule) -> None:
         del trainer, pl_module
+        self._latest_validation.clear()
         if self.log_epoch_time:
             self._train_epoch_started_at = perf_counter()
 
@@ -139,6 +147,30 @@ class ResearchMonitorCallback(Callback):
                 )
             )
         self._log(trainer, metrics)
+        if self._latest_validation:
+            validation, self._latest_validation = self._latest_validation, {}
+            self._log(trainer, validation, step=trainer.current_epoch + 1)
+
+    def on_validation_end(self, trainer: Trainer, pl_module: LightningModule) -> None:
+        del pl_module
+        if (
+            not self.log_validation_by_epoch
+            or trainer.state.fn != TrainerFn.FITTING
+            or trainer.fast_dev_run
+            or trainer.sanity_checking
+            or not trainer.is_global_zero
+        ):
+            return
+        # Keep the last validation pass if validation runs more than once per epoch.
+        metrics: dict[str, float] = {}
+        for name, value in trainer.callback_metrics.items():
+            if not name.startswith(("val/", "val_")) or name.endswith("_step"):
+                continue
+            if isinstance(value, torch.Tensor) and value.numel() == 1:
+                value = value.detach().item()
+            if isinstance(value, (float, int)) and math.isfinite(value):
+                metrics[f"{name}_by_epoch"] = float(value)
+        self._latest_validation = metrics
 
     def on_validation_epoch_start(self, trainer: Trainer, pl_module: LightningModule) -> None:
         del trainer, pl_module

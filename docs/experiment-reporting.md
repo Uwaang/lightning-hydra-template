@@ -43,6 +43,7 @@ reporting:
   log_learning_rate: true
   log_epoch_time: true
   log_system_metrics: true
+  log_validation_by_epoch: true
   log_dataset_provenance: true
   log_existing_exports: true
   image_logging:
@@ -53,6 +54,11 @@ reporting:
     mean: null
     std: null
 ```
+
+Validation scalars such as `val/acc_by_epoch` use a one-based epoch as their chart
+step. The original step-based series is preserved. If validation runs more than
+once per epoch, the epoch series uses the last pass. Disable the additional series
+with `extras.reporting.log_validation_by_epoch=false`.
 
 Disable expensive or large artifacts explicitly for large experiments. The full
 prediction CSV remains the source of truth; `prediction_table_max_rows` only limits the

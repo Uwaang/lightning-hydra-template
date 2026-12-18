@@ -32,6 +32,7 @@ reporting:
   log_learning_rate: True
   log_epoch_time: True
   log_system_metrics: True
+  log_validation_by_epoch: True
   log_dataset_provenance: True
   log_existing_exports: True
   image_logging:

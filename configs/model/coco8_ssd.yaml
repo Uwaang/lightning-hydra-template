@@ -1,0 +1,2 @@
+_target_: src.models.coco8_module.Coco8SSDModule
+lr: 0.0001

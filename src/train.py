@@ -122,13 +122,17 @@ def train(cfg: DictConfig) -> tuple[dict[str, Any], dict[str, Any]]:
             isinstance(callback, LearningRateMonitor) for callback in callbacks
         ):
             callbacks.append(LearningRateMonitor(logging_interval="epoch"))
-        if reporting_cfg.get("log_epoch_time", True) or reporting_cfg.get(
-            "log_system_metrics", True
+        if any(
+            reporting_cfg.get(key, True)
+            for key in ("log_epoch_time", "log_system_metrics", "log_validation_by_epoch")
         ):
             callbacks.append(
                 ResearchMonitorCallback(
                     log_epoch_time=bool(reporting_cfg.get("log_epoch_time", True)),
                     log_system_metrics=bool(reporting_cfg.get("log_system_metrics", True)),
+                    log_validation_by_epoch=bool(
+                        reporting_cfg.get("log_validation_by_epoch", True)
+                    ),
                 )
             )
         if image_logging_requested:
